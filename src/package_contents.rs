@@ -52,7 +52,9 @@ impl PackageContents {
             } else {
                 archive.start_file(archive_name, FileOptions::default())?;
 
-                if path.ends_with("default.project.json") {
+                // Only the project file at the package root names the package;
+                // nested project files are copied unchanged.
+                if relative_path == Path::new("default.project.json") {
                     let project_file = File::open(path)?;
                     let mut project_json: serde_json::Value =
                         serde_json::from_reader(project_file)?;

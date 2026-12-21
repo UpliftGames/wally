@@ -1,0 +1,6 @@
+{
+	"name": "Inner",
+	"tree": {
+		"$path": "init.lua"
+	}
+}

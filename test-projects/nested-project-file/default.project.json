@@ -1,0 +1,6 @@
+{
+	"name": "Nested-project-file",
+	"tree": {
+		"$path": "src"
+	}
+}
