@@ -2,6 +2,7 @@ use std::env::current_dir;
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
+use serde_json::json;
 use structopt::StructOpt;
 use toml_edit::{Document, value};
 
@@ -15,6 +16,8 @@ realm = "shared"
 
 [dependencies]
 "#;
+
+const PROJECT_FILE_NAME: &str = "default.project.json";
 
 /// Initialize a new Wally project.
 #[derive(Debug, StructOpt)]
@@ -74,6 +77,77 @@ impl InitSubcommand {
         fs_err::write(manifest_path, doc.to_string())?;
         println!("Initialized project {} in {}", full_name, path.display());
 
+        // Rojo needs a project file to build or serve the package, so create
+        // one that points at `src`, the same layout Wally packages use. An
+        // existing project file is left alone.
+        let project_path = path.join(PROJECT_FILE_NAME);
+        if !project_path.exists() {
+            let project = json!({
+                "name": package_name.to_lowercase().replace(" ", "-"),
+                "tree": {
+                    "$path": "src"
+                }
+            });
+
+            fs_err::write(
+                &project_path,
+                serde_json::to_string_pretty(&project)? + "\n",
+            )?;
+            println!("Created {}", PROJECT_FILE_NAME);
+        }
+
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn creates_project_file() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("My Package");
+        fs_err::create_dir(&path).unwrap();
+
+        InitSubcommand {
+            path: Some(path.clone()),
+        }
+        .run()
+        .unwrap();
+
+        assert!(path.join(MANIFEST_FILE_NAME).exists());
+
+        let contents = fs_err::read_to_string(path.join(PROJECT_FILE_NAME)).unwrap();
+        let project: serde_json::Value = serde_json::from_str(&contents).unwrap();
+        assert_eq!(
+            project,
+            json!({
+                "name": "my-package",
+                "tree": {
+                    "$path": "src"
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn keeps_existing_project_file() {
+        let dir = tempdir().unwrap();
+        let existing = "{\"name\": \"existing\", \"tree\": {\"$path\": \"lib\"}}";
+        fs_err::write(dir.path().join(PROJECT_FILE_NAME), existing).unwrap();
+
+        InitSubcommand {
+            path: Some(dir.path().to_owned()),
+        }
+        .run()
+        .unwrap();
+
+        assert!(dir.path().join(MANIFEST_FILE_NAME).exists());
+        assert_eq!(
+            fs_err::read_to_string(dir.path().join(PROJECT_FILE_NAME)).unwrap(),
+            existing
+        );
     }
 }
