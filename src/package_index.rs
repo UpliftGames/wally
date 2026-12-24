@@ -1,6 +1,7 @@
 use std::collections::HashMap;
+use std::fs::TryLockError;
 use std::io::{BufReader, ErrorKind, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, anyhow};
@@ -46,13 +47,13 @@ pub struct PackageIndex {
     /// If this index is contained in a temporary location, like when running
     /// tests or a registry server, hold onto it here so that it'll be dropped
     /// at the right time.
-    #[allow(unused)]
     temp_dir: Option<TempDir>,
 }
 
 impl PackageIndex {
     pub fn new(index_url: &Url, access_token: Option<String>) -> anyhow::Result<Self> {
         let path = index_path(index_url)?;
+        let _lock = lock_index(&path)?;
         let repository = git_util::open_or_clone(access_token.clone(), index_url, &path)?;
 
         let index = Self {
@@ -64,7 +65,7 @@ impl PackageIndex {
             temp_dir: None,
         };
 
-        index.update()?;
+        index.update_locked()?;
         Ok(index)
     }
 
@@ -95,6 +96,19 @@ impl PackageIndex {
     }
 
     pub fn update(&self) -> anyhow::Result<()> {
+        // Temporary indexes aren't shared with other processes.
+        let _lock = if self.temp_dir.is_none() {
+            Some(lock_index(&self.path)?)
+        } else {
+            None
+        };
+
+        self.update_locked()
+    }
+
+    /// Update the index. If it is shared with other processes, the caller must
+    /// hold the lock from `lock_index`.
+    fn update_locked(&self) -> anyhow::Result<()> {
         let repository = self.repository.lock().unwrap();
 
         log::info!(
@@ -261,6 +275,45 @@ impl PackageIndex {
 #[derive(Default, Serialize)]
 pub struct PackageMetadata {
     pub versions: Vec<Manifest>,
+}
+
+/// Take an exclusive lock on a shared index directory, waiting for any other
+/// Wally process that is using it. The lock is released when the returned file
+/// is dropped.
+///
+/// Some filesystems don't support file locks. The index is used without a lock
+/// there.
+///
+/// The lock file lives next to the index directory instead of inside of it
+/// because `git_util::open_or_clone` may delete the whole directory.
+fn lock_index(index_path: &Path) -> anyhow::Result<std::fs::File> {
+    let lock_path = index_path.with_added_extension("lock");
+    create_dir_all(lock_path.parent().unwrap())?;
+
+    let (file, _) = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .open(&lock_path)?
+        .into_parts();
+
+    let result = match file.try_lock() {
+        Ok(()) => Ok(()),
+        Err(TryLockError::WouldBlock) => {
+            log::info!("Waiting for another Wally process to finish using the package index...");
+            file.lock()
+        }
+        Err(TryLockError::Error(err)) => Err(err),
+    };
+
+    match result {
+        Err(err) if err.kind() == ErrorKind::Unsupported => {
+            log::debug!("Not locking {}: {}", lock_path.display(), err);
+        }
+        result => result
+            .with_context(|| format!("could not lock package index {}", lock_path.display()))?,
+    }
+
+    Ok(file)
 }
 
 fn index_path(index_url: &Url) -> anyhow::Result<PathBuf> {
