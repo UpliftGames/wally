@@ -29,6 +29,7 @@ pub struct InstallationContext {
     server_path: Option<String>,
     dev_dir: PathBuf,
     dev_index_dir: PathBuf,
+    silent: bool,
 }
 
 impl InstallationContext {
@@ -37,6 +38,7 @@ impl InstallationContext {
         project_path: &Path,
         shared_path: Option<String>,
         server_path: Option<String>,
+        silent: bool,
     ) -> Self {
         let shared_dir = project_path.join("Packages");
         let server_dir = project_path.join("ServerPackages");
@@ -55,6 +57,7 @@ impl InstallationContext {
             server_path,
             dev_dir,
             dev_index_dir,
+            silent,
         }
     }
 
@@ -87,7 +90,13 @@ impl InstallationContext {
     ) -> anyhow::Result<()> {
         let mut handles = Vec::new();
         let resolved_copy = resolved.clone();
-        let bar = ProgressBar::new((resolved_copy.activated.len() - 1) as u64).with_style(
+        // A hidden progress bar also suppresses its `println` status lines.
+        let bar = if self.silent {
+            ProgressBar::hidden()
+        } else {
+            ProgressBar::new((resolved_copy.activated.len() - 1) as u64)
+        }
+        .with_style(
             ProgressStyle::with_template(
                 "{spinner:.cyan.bold} {pos}/{len} [{wide_bar:.cyan/blue}]",
             )

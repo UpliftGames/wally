@@ -55,11 +55,13 @@ impl UpdateSubcommand {
         // If the user didn't specify any targets, then update all of the packages.
         // Otherwise, find the target packages to update.
         let try_to_use = if self.package_specs.is_empty() {
-            println!(
-                "{}   Selected {} all dependencies to try update",
-                SetForegroundColor(Color::DarkGreen),
-                SetForegroundColor(Color::Reset)
-            );
+            if !global.silent {
+                println!(
+                    "{}   Selected {} all dependencies to try update",
+                    SetForegroundColor(Color::DarkGreen),
+                    SetForegroundColor(Color::Reset)
+                );
+            }
 
             BTreeSet::new()
         } else {
@@ -69,25 +71,32 @@ impl UpdateSubcommand {
                 .filter(|package_id| !self.given_package_id_satisifies_targets(package_id))
                 .collect();
 
-            println!(
-                "{}   Selected {}{} dependencies to try update",
-                SetForegroundColor(Color::DarkGreen),
-                SetForegroundColor(Color::Reset),
-                lockfile.packages.len() - try_to_use.len(),
-            );
+            if !global.silent {
+                println!(
+                    "{}   Selected {}{} dependencies to try update",
+                    SetForegroundColor(Color::DarkGreen),
+                    SetForegroundColor(Color::Reset),
+                    lockfile.packages.len() - try_to_use.len(),
+                );
+            }
 
             try_to_use
         };
 
-        let progress = ProgressBar::new(0)
-            .with_style(
-                ProgressStyle::with_template("{spinner:.cyan}{wide_msg}")?.tick_chars("⠁⠈⠐⠠⠄⠂ "),
-            )
-            .with_message(format!(
-                "{} Resolving {}new dependencies...",
-                SetForegroundColor(Color::DarkGreen),
-                SetForegroundColor(Color::Reset)
-            ));
+        // A hidden progress bar also suppresses its `println` status lines.
+        let progress = if global.silent {
+            ProgressBar::hidden()
+        } else {
+            ProgressBar::new(0)
+        }
+        .with_style(
+            ProgressStyle::with_template("{spinner:.cyan}{wide_msg}")?.tick_chars("⠁⠈⠐⠠⠄⠂ "),
+        )
+        .with_message(format!(
+            "{} Resolving {}new dependencies...",
+            SetForegroundColor(Color::DarkGreen),
+            SetForegroundColor(Color::Reset)
+        ));
 
         let resolved_graph = resolution::resolve(&manifest, &try_to_use, &package_sources)?;
 
@@ -99,13 +108,15 @@ impl UpdateSubcommand {
         ));
 
         progress.enable_steady_tick(Duration::from_millis(100));
-        progress.suspend(|| {
-            let dependency_changes = generate_dependency_changes(
-                &lockfile.as_ids().collect(),
-                &resolved_graph.activated,
-            );
-            render_update_difference(&dependency_changes, &mut std::io::stdout()).unwrap();
-        });
+        if !global.silent {
+            progress.suspend(|| {
+                let dependency_changes = generate_dependency_changes(
+                    &lockfile.as_ids().collect(),
+                    &resolved_graph.activated,
+                );
+                render_update_difference(&dependency_changes, &mut std::io::stdout()).unwrap();
+            });
+        }
 
         Lockfile::from_resolve(&resolved_graph).save(&self.project_path)?;
 
@@ -120,6 +131,7 @@ impl UpdateSubcommand {
             &self.project_path,
             manifest.place.shared_packages,
             manifest.place.server_packages,
+            global.silent,
         );
 
         progress.set_message(format!(

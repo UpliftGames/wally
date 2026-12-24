@@ -15,6 +15,8 @@ use crate::{
     package_index::{PackageIndex, PackageIndexConfig},
 };
 
+use super::GlobalOptions;
+
 /// Log into a registry.
 #[derive(Debug, StructOpt)]
 pub struct LoginSubcommand {
@@ -84,7 +86,7 @@ fn prompt_api_key(api: url::Url) -> anyhow::Result<()> {
     AuthStore::set_token(api.as_str(), Some(&token))
 }
 
-fn prompt_github_auth(api: url::Url, github_oauth_id: &str) -> anyhow::Result<()> {
+fn prompt_github_auth(api: url::Url, github_oauth_id: &str, silent: bool) -> anyhow::Result<()> {
     let client = Client::new();
     let device_code_response = client
         .post("https://github.com/login/device/code")
@@ -103,10 +105,16 @@ fn prompt_github_auth(api: url::Url, github_oauth_id: &str) -> anyhow::Result<()
 
     opener::open(&device_code_response.verification_uri).ok();
 
-    println!("Awaiting authorization...");
+    // The verification URI and code above are required to log in, so they
+    // are printed even in silent mode. These status messages are not.
+    if !silent {
+        println!("Awaiting authorization...");
+    }
     let auth = wait_for_github_auth(device_code_response, github_oauth_id)?;
 
-    println!("Authorization successful!");
+    if !silent {
+        println!("Authorization successful!");
+    }
     AuthStore::set_token(api.as_str(), Some(&auth.access_token))
 }
 
@@ -118,7 +126,7 @@ fn fetch_package_index_config(project_path: &Path) -> anyhow::Result<PackageInde
 }
 
 impl LoginSubcommand {
-    pub fn run(self) -> anyhow::Result<()> {
+    pub fn run(self, global: GlobalOptions) -> anyhow::Result<()> {
         match (self.token, self.api) {
             (Some(token), Some(api)) => AuthStore::set_token(&api, Some(&token)),
             (Some(token), None) => {
@@ -131,7 +139,9 @@ impl LoginSubcommand {
 
                 match config.github_oauth_id {
                     None => prompt_api_key(config.api),
-                    Some(github_oauth_id) => prompt_github_auth(config.api, &github_oauth_id),
+                    Some(github_oauth_id) => {
+                        prompt_github_auth(config.api, &github_oauth_id, global.silent)
+                    }
                 }
             }
         }

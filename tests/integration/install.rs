@@ -47,6 +47,35 @@ fn manifest_links() {
     run_install_test("manifest-links");
 }
 
+#[test]
+fn silent_install_still_installs() {
+    let source_project =
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/test-projects",)).join("one-dependency");
+
+    let project = TempProject::new(&source_project).unwrap();
+
+    let args = Args {
+        global: GlobalOptions {
+            silent: true,
+            test_registry: true,
+            ..Default::default()
+        },
+        subcommand: Subcommand::Install(InstallSubcommand {
+            project_path: project.path().to_owned(),
+        }),
+    };
+
+    args.run().unwrap();
+
+    assert!(project.path().join("wally.lock").is_file());
+    assert!(
+        project
+            .path()
+            .join("ServerPackages/_Index/biff_minimal@0.1.0/minimal/init.lua")
+            .is_file()
+    );
+}
+
 fn run_install_test(name: &str) -> TempProject {
     let source_project =
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/test-projects",)).join(name);
