@@ -44,7 +44,13 @@ impl InstallSubcommand {
 
         let try_to_use = lockfile.as_ids().collect();
 
-        let progress = ProgressBar::new(0).with_style(
+        // A hidden progress bar also suppresses its `println` status lines.
+        let progress = if global.silent {
+            ProgressBar::hidden()
+        } else {
+            ProgressBar::new(0)
+        }
+        .with_style(
             ProgressStyle::with_template("{spinner:.cyan}{wide_msg}")?.tick_chars("⠁⠈⠐⠠⠄⠂ "),
         );
 
@@ -84,6 +90,7 @@ impl InstallSubcommand {
             &self.project_path,
             manifest.place.shared_packages,
             manifest.place.server_packages,
+            global.silent,
         );
 
         installation.clean()?;

@@ -61,11 +61,13 @@ impl PublishSubcommand {
                 .with_context(|| "Authentication is required to publish, use `wally login`")?,
         };
 
-        println!(
-            "Publishing {} to {}",
-            manifest.package_id(),
-            package_index.url()
-        );
+        if !global.silent {
+            println!(
+                "Publishing {} to {}",
+                manifest.package_id(),
+                package_index.url()
+            );
+        }
 
         // Used by integration tests to ensure token handling is correct
         if let Some(token) = global.check_token {
@@ -90,7 +92,9 @@ impl PublishSubcommand {
             );
         }
 
-        println!("Package published successfully!");
+        if !global.silent {
+            println!("Package published successfully!");
+        }
 
         Ok(())
     }

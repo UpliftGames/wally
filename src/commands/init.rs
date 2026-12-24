@@ -7,6 +7,8 @@ use toml_edit::{Document, value};
 
 use crate::manifest::MANIFEST_FILE_NAME;
 
+use super::GlobalOptions;
+
 const DEFAULT_MANIFEST: &str = r#"[package]
 name = "placeholder/placeholder"
 version = "0.1.0"
@@ -25,7 +27,7 @@ pub struct InitSubcommand {
 }
 
 impl InitSubcommand {
-    pub fn run(self) -> anyhow::Result<()> {
+    pub fn run(self, global: GlobalOptions) -> anyhow::Result<()> {
         let path = match self.path {
             Some(path) => path,
             None => current_dir()?,
@@ -72,7 +74,9 @@ impl InitSubcommand {
         doc["package"]["name"] = value(full_name.clone());
 
         fs_err::write(manifest_path, doc.to_string())?;
-        println!("Initialized project {} in {}", full_name, path.display());
+        if !global.silent {
+            println!("Initialized project {} in {}", full_name, path.display());
+        }
 
         Ok(())
     }
