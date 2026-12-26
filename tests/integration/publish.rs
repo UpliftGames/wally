@@ -69,6 +69,27 @@ fn check_mismatched_names() {
     assert_eq!(project_name, "mismatched-name");
 }
 
+/// Only the default.project.json at the package root should be renamed to
+/// match wally.toml. Nested project files should be uploaded unchanged.
+#[test]
+fn check_nested_project_file_not_renamed() {
+    let test_projects = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/test-projects"));
+    let project_path = test_projects.join("nested-project-file");
+    let contents = PackageContents::pack_from_path(&project_path).unwrap();
+
+    let unpacked_contents = tempdir().unwrap();
+    contents.unpack_into_path(unpacked_contents.path()).unwrap();
+
+    let file = File::open(unpacked_contents.path().join("default.project.json")).unwrap();
+    let project_json: serde_json::Value = serde_json::from_reader(file).unwrap();
+    assert_eq!(project_json["name"], "nested-project-file");
+
+    let nested_path = Path::new("src").join("Inner").join("default.project.json");
+    let original = fs_err::read_to_string(project_path.join(&nested_path)).unwrap();
+    let uploaded = fs_err::read_to_string(unpacked_contents.path().join(&nested_path)).unwrap();
+    assert_eq!(uploaded, original);
+}
+
 /// If the private field in wally.toml is set to true, it should not publish
 /// the package.
 #[test]
