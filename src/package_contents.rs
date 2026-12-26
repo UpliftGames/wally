@@ -98,8 +98,9 @@ impl PackageContents {
         let includes = manifest.package.include;
         let mut excludes = manifest.package.exclude;
 
-        if includes.is_empty() && Path::new(".gitignore").exists() {
-            let gitignore = File::open(Path::new(".gitignore"))?;
+        let gitignore_path = input.join(".gitignore");
+        if includes.is_empty() && gitignore_path.exists() {
+            let gitignore = File::open(gitignore_path)?;
 
             BufReader::new(gitignore)
                 .lines()
@@ -152,4 +153,32 @@ fn build_glob_set(patterns: &[String]) -> anyhow::Result<GlobSet> {
     }
 
     Ok(builder.build()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PackageContents;
+
+    #[test]
+    fn uses_gitignore_from_the_package_directory() -> anyhow::Result<()> {
+        let project = tempfile::tempdir()?;
+        let root = project.path();
+        fs_err::write(
+            root.join("wally.toml"),
+            r#"[package]
+name = "example/test"
+version = "1.0.0"
+realm = "shared"
+registry = "https://github.com/UpliftGames/wally-index"
+"#,
+        )?;
+        fs_err::write(root.join(".gitignore"), "local.txt\n")?;
+        fs_err::write(root.join("local.txt"), "")?;
+        fs_err::write(root.join("module.lua"), "")?;
+
+        let files = PackageContents::filtered_contents(root)?;
+        assert!(!files.contains(&root.join("local.txt")));
+        assert!(files.contains(&root.join("module.lua")));
+        Ok(())
+    }
 }
