@@ -77,6 +77,10 @@ Parity with:
 ### `wally publish [--token <token>]`
 Publish the current package.
 
+The uploaded ZIP must be at most **2 MiB (2,097,152 bytes)**. This limit applies to the compressed archive, including its metadata. To check the size before publishing, run `wally package --output ../package.zip` from the project root and inspect the resulting file. Run `wally package --list` to see which files contribute to the archive.
+
+The CLI refuses to publish a package marked `private = true`. You need permission to publish under the package's scope, and the registry rejects a version that already exists for the same package. Increment the version in `wally.toml` before publishing an update.
+
 Parity with:
 * `cargo publish`
 * `npm publish`
