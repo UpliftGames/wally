@@ -8,6 +8,7 @@
 * Pre-built binaries are now available for Windows, macOS, and Linux on both x86_64 and aarch64 ([#267])
 * Upgrade Rust edition to 2024 ([#273])
 * Fixed `wally publish` exiting successfully when the registry rejects the upload ([#274])
+* Fixed `wally init` creating an invalid package name when the username or folder name has characters such as `_`
 
 [#211]: https://github.com/UpliftGames/wally/pull/211
 [#214]: https://github.com/UpliftGames/wally/pull/214
